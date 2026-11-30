@@ -77,7 +77,13 @@ export default function RegisterPage() {
     }
 
     if (registerMessage) {
-        return <p>{registerMessage}</p>
+        return (
+            <section className="main-section">
+                <p>{registerMessage}</p>
+                <br/>
+                <Link className="form-back-btn" to={`/`}>Powrót do strony głównej</Link>
+            </section> 
+        )
     }
 
     return (

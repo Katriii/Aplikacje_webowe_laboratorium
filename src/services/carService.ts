@@ -1,6 +1,9 @@
 import axios from "axios";
 import { apiClient } from "../api/apiClient";
 import type { Car, NewCar } from '../models/Car';
+import type { Feature } from "../models/Feature";
+import type { CarPhoto } from "../models/CarPhoto";
+import type { CarFormValues } from "../models/CarFormValues";
 
 function createServiceError(error: unknown, message: string) : Error {
     if(axios.isAxiosError(error)) {
@@ -27,6 +30,7 @@ function createServiceError(error: unknown, message: string) : Error {
     return new Error(message, { cause : error } );
 }
 
+// GET /api/cars
 export async function getCars(signal?: AbortSignal): Promise<Car[]> {
     try {
         const response = await apiClient.get<Car[]>(`/cars`, { signal });
@@ -40,6 +44,7 @@ export async function getCars(signal?: AbortSignal): Promise<Car[]> {
     }
 }
 
+// GET /api/cars/{id}
 export async function getCarsById(id: string, signal?: AbortSignal): Promise<Car> {
     try {
         const response = await apiClient.get<Car>(`/cars/${id}`, { signal });
@@ -53,30 +58,91 @@ export async function getCarsById(id: string, signal?: AbortSignal): Promise<Car
     }
 }
 
-export async function createCar(car: NewCar): Promise<Car> {
+// GET /api/features
+export async function getFeatures(signal?: AbortSignal): Promise<Feature[]> {
     try {
-        const response = await apiClient.post<Car>(`/cars`, car );
+        const response = await apiClient.get<Feature[]>('/features', { signal });
         return response.data;
     }
     catch(error) {
+        if(axios.isCancel(error)) {
+            throw error;
+        }
+        throw createServiceError(error, "nie udało się pobrać wyposażeń samochodów.")
+    }
+}
+
+
+// POST /api/cars
+export async function createCar(values: CarFormValues): Promise<Car> {
+    try {
+        const { featureIds, ...carData } = values;
+
+        const response = await apiClient.post<Car>(`/cars`, carData );
+        const createdCar = response.data;
+
+        await updateCarFeatures(createdCar.id, featureIds);
+
+        return getCarsById(createdCar.id);
+    }
+    catch (error) { 
         throw createServiceError(error, "Nie udało się stworzyć samochodu.");
     }
 }
 
-export async function updateCar(id: string, car: NewCar): Promise<void> {
+// PUT /api/cars/{id}
+export async function updateCar(id: string, values: CarFormValues): Promise<void> {
     try {
-        await apiClient.put<Car>(`/cars/${id}`, car );
+        const {featureIds, ...carData } = values
+
+        await apiClient.put(`/cars/${id}`, carData);
+        await updateCarFeatures(id, featureIds);
     }
     catch(error) {
         throw createServiceError(error, "Nie udało się zaktualizować samochodu.");
     }
 }
 
+// DELETE /api/cars/{id}
 export async function deleteCar(id: string): Promise<void> {
     try {
         await apiClient.delete<Car>(`/cars/${id}`);
     }
     catch(error) {
         throw createServiceError(error, "Nie udało się usunąć samochodu.");
+    }
+}
+
+// PUT /api/cars/{id}/features
+export async function updateCarFeatures(carId: string, featureIds: string[]): Promise<void> {
+    try {
+        await apiClient.put(`/cars/${carId}/features`, {featureIds});
+    } 
+    catch (error) {
+        throw createServiceError(error, "Nie udało się zaktualizować wyposażenia.");
+    }
+}
+
+// POST /api/cars/{id}/photos
+
+export async function uploadCarPhoto(carId: string, file: File): Promise<CarPhoto> {
+    try {
+        const formData = new FormData();
+
+        formData.append("file", file);
+        const response = await apiClient.post<CarPhoto>(`/cars/${carId}/photos`,
+        formData);
+        return response.data;
+    } 
+    catch (error) {
+        throw createServiceError(error, "Nie udało się wysłać zdjęcia.");
+    }
+}
+
+export async function deleteCarPhoto(carId: string, photoId: string): Promise<void> {
+    try {
+        await apiClient.delete(`/cars/${carId}/photos/${photoId}`);
+    } catch (error) {
+        throw createServiceError(error, "Nie udało się usunąć zdjęcia.");
     }
 }

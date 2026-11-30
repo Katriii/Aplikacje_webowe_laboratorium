@@ -1,3 +1,6 @@
+import type { CarPhoto } from "./CarPhoto";
+import type { Feature } from "./Feature";
+
 export interface Car {
     id: string;
     brand: string;
@@ -9,6 +12,8 @@ export interface Car {
     fuelType: number;
     averageFuelConsumption: number;
     bodyType: number;
+    features: Feature[];
+    photos: CarPhoto[];
 }
 
 export type NewCar = Omit<Car, 'id'>;

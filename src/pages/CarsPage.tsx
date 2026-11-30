@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
+import { queryKeys } from "../queries/queryKeys";
 import { Link } from "react-router";
-import type { Car } from "../models/Car";
-import axios from 'axios';
 import { getCars, deleteCar } from "../services/carService";
 import { useCarUiStore } from '../stores/useCarUiStore';
 import { useAuthStore } from "../stores/useAuthStore";
 
 export default function CarsPage() {
-    const [cars, setCars] = useState<Car[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const queryClient = useQueryClient();
+    const {data: cars = [], isPending, isError, error} = 
+        useQuery({queryKey: queryKeys.cars, queryFn: ({ signal }) => getCars(signal)});
+
+    const user = useAuthStore((state) => state.user);
     
     const searchTerm = useCarUiStore((state) => state.searchTerm);
     const setSearchTerm = useCarUiStore((state) => state.setSearchTerm);
@@ -17,8 +18,6 @@ export default function CarsPage() {
 
     const showFavoritesOnly = useCarUiStore((state) => state.showFavoritesOnly);
     const setShowFavoritesOnly = useCarUiStore((state) => state.setShowFavoritesOnly);
-
-    const user = useAuthStore((state) => state.user);
 
     const favoriteCarIdsByUser = useCarUiStore((state) => state.favoriteCarIdsByUser);
     const favoriteCarIds = user ? favoriteCarIdsByUser[user.id] ?? [] : [];
@@ -37,38 +36,17 @@ export default function CarsPage() {
         return favoriteCarIds.includes(id);
     }
 
-    useEffect(() => {
-        const controller = new AbortController();
-
-        async function loadCars() {
-            try {
-                setIsLoading(true);
-                setError(null);
-                const loadedCars = await getCars(controller.signal);
-                setCars(loadedCars);
+    const deleteMutation = useMutation({
+        mutationFn: deleteCar,
+        onSuccess: (_data, deletedCarId) => {
+            if (user) {
+                removeFavorite(user.id, deletedCarId);
             }
-            catch (caughtError) {
-                if (axios.isCancel(caughtError)) { return; }
-                if (caughtError instanceof Error) {
-                    setError(caughtError.message);
-                }
-                else {
-                    setError("Wystąpił nieznany błąd.");
-                }
-            }
-            finally {
-                if (!controller.signal.aborted) {
-                    setIsLoading(false);
-                }
-            }
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.cars
+            });
         }
-        
-        loadCars();
-        return () => {
-            controller.abort();
-        };
-
-    }, []);
+    });
 
     async function onDeleteCar(id: string) {
         const confirmed = window.confirm("Czy na pewno chcesz usunąć ten samochód?")
@@ -76,13 +54,13 @@ export default function CarsPage() {
             return;
         }
         else {
-            await deleteCar(id)
+            deleteMutation.mutate(id);
             if (user) {removeFavorite(user.id, id)};
-            setCars(cars.filter((car) => car.id !== id))
+            // setCars(cars.filter((car) => car.id !== id))
         }
     }
 
-    if (isLoading) {
+    if (isPending) {
         return (
             <section className="main-section">
                 <p>Ładowanie danych...</p>
@@ -90,16 +68,15 @@ export default function CarsPage() {
         )
     }
 
-    if (error) {
+    if (isError) {
         return (
             <section className="main-section">
-                <p className="error-message">Wystąpił błąd: {error}</p>
+                <p className="error-message">Wystąpił błąd: {error.message}</p>
                 <br/>
                 <Link className="form-back-btn" to={`/`}>Powrót do strony głównej</Link>
             </section> 
         )
     }
-
 
     if (cars.length === 0) {
         return <p>Nie znaleziono samochodów.</p>;
@@ -118,6 +95,9 @@ export default function CarsPage() {
                 Tylko ulubione
                 </label>
             </section>
+            {deleteMutation.isError && (
+            <p className="error-message">{deleteMutation.error.message}</p>
+            )}
             <section className="cars-list">
             {visibleCars.map((car) => (
                 <article key={car.id} className="car-item">

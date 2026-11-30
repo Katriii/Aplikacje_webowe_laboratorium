@@ -1,199 +1,200 @@
-import { useState, type ChangeEvent, type SubmitEvent } from "react";
-import type { NewCar } from "../models/Car";
+import { useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { useNavigate } from "react-router";
+import type { CarFormValues } from "../models/CarFormValues";
+import { queryKeys } from "../queries/queryKeys";
 import { Link } from "react-router"
-import { createCar } from "../services/carService";
-import axios from 'axios';
-
-const initialCarFormData: NewCar = {
-    brand: "",
-    model: "",
-    productionDate: "",
-    doorsNumber: 0,
-    luggageCapacity: 0,
-    engineCapacity: 0,
-    fuelType: 0,
-    averageFuelConsumption: 0,
-    bodyType: 0
-};
+import { createCar, getFeatures } from "../services/carService";
 
 export default function CreateCarPage() {
-    const [formData, setFormData] = useState<NewCar>(initialCarFormData);
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
 
-    // Funkcja wykonywana, gdy użytkownik zmienia zawartość któregoś pola formularza
-    function handleChange(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) {
-        const { name, value } = event.target;
-
-        setFormData((currentFormData) => ({
-            ...currentFormData,
-            [name]: value, 
-        }));
-    }
-
-    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-        event.preventDefault();
-
-        const freshCar: NewCar = {
-            brand: formData.brand.trim(),
-            model: formData.model.trim(),
-            productionDate: formData.productionDate.trim(),
-            doorsNumber: Number(formData.doorsNumber),
-            luggageCapacity: Number(formData.luggageCapacity),
-            engineCapacity: Number(formData.engineCapacity),
-            fuelType: Number(formData.fuelType),
-            averageFuelConsumption: Number(formData.averageFuelConsumption),
-            bodyType: Number(formData.bodyType),
+    const {
+        register,
+        handleSubmit,
+        formState: { errors },
+    } = useForm<CarFormValues>({
+        defaultValues: {
+            brand: "",
+            model: "",
+            doorsNumber: 5,
+            luggageCapacity: 400,
+            engineCapacity: 1600,
+            fuelType: 0,
+            productionDate: "",
+            averageFuelConsumption: 6.5,
+            bodyType: 0,
+            featureIds: [],
         }
+    });
 
-        try {
-            setIsLoading(true);
-            setError(null);
-            await createCar(freshCar);
-            setFormData(initialCarFormData);
-            setIsLoading(false);
+    const { data: features = [], isPending: featuresPending } = useQuery({
+        queryKey: queryKeys.features,
+        queryFn: ({ signal }) => getFeatures(signal)
+    });
+
+    const createMutation = useMutation({
+        mutationFn: createCar,
+
+        onSuccess: (createdCar) => {
+            queryClient.invalidateQueries({
+                queryKey: queryKeys.cars,
+            });
+            navigate(`/cars/${createdCar.id}`);
         }
-        catch (caughtError) {
-            setIsLoading(false);
-            if (axios.isCancel(caughtError)) { return; }
-            if (axios.isAxiosError(caughtError)) {
-                setError(caughtError.response?.data);
-            }
-            else if (caughtError instanceof Error) {
-                setError(caughtError.message);
-            }
-            else {
-                setError("Wystąpił nieznany błąd.");
-            }
-        }
-    }
+    });
 
-    if (isLoading) {
-        return (
-            <section className="main-section">
-                <p>Wysyłanie...</p>
-            </section>
-        )
+    function onSubmit(values: CarFormValues) {
+        createMutation.mutate(values);
     }
-
-    if (error) {
-        return (
-            <section className="main-section">
-                <p className="error-message">Wystąpił błąd: {error}</p>
-                <br/>
-                <Link className="form-back-btn" to={`/`}>Powrót do strony głównej</Link>
-            </section> 
-        )
-    }
-
 
     return (
     <section className="main-section">
         <h2 className="page-title">Stwórz nowy samochód</h2>
-        <form onSubmit={handleSubmit} className="form">
+        {createMutation.isError && (
+        <p className="alert alert-danger">{createMutation.error.message}</p>
+        )}
+
+        <form className="form" onSubmit={handleSubmit(onSubmit)}>
+            {/* Marka */}
             <div className="form-group">
                 <label className="form-label">Marka</label>
-                <input
-                    name="brand"
-                    type="text"
-                    className="form-input"
-                    value={formData.brand}
-                    onChange={handleChange}
-                    required
+                <input className="form-input" 
+                {...register("brand", {
+                    required: "Marka jest wymagana",
+                    minLength: { value: 2, message: "Marka musi mieć co najmniej 2 znaki"}
+                    }
+                )}
                 />
-            </div> 
+                {errors.brand && (
+                    <p className="text-danger">{errors.brand.message}</p>
+                )}
+            </div>
+
+            {/* Model */}
             <div className="form-group">
                 <label className="form-label">Model</label>
-                <input
-                    name="model"
-                    type="text"
-                    className="form-input"
-                    value={formData.model}
-                    onChange={handleChange}
-                    required
+                <input className="form-input" 
+                {...register("model", {
+                    required: "Model jest wymagany"}
+                )}
                 />
+                {errors.model && (
+                    <p className="text-danger">{errors.model.message}</p>
+                )}
             </div>
-            <div className="form-group">
-                <label className="form-label">Rok produkcji</label>
-                <input
-                    name="productionDate"
-                    type="text"
-                    className="form-input"
-                    value={formData.productionDate}
-                    onChange={handleChange}
-                    required
-                />
-            </div>
+
+            {/* Liczba drzwi */}
             <div className="form-group">
                 <label className="form-label">Liczba drzwi</label>
-                <input
-                    name="doorsNumber"
-                    type="number"
-                    className="form-input"
-                    value={formData.doorsNumber}
-                    onChange={handleChange}
-                    required
+                <input className="form-input" type="number" 
+                {...register("doorsNumber", {
+                    valueAsNumber: true,
+                    required: "Podaj liczbę drzwi",
+                    min: { value: 2, message: "Minimum 2 drzwi"},
+                    max: { value: 5, message: "Maksimum 5 drzwi"}
+                    })}
                 />
-            </div> 
+                {errors.doorsNumber && (
+                    <p className="text-danger">{errors.doorsNumber.message}</p>
+                )}
+            </div>
+
+            {/* Pojemność bagażnika */}
             <div className="form-group">
-                <label className="form-label">Pojemność bagażu</label>
-                <input
-                    name="luggageCapacity"
-                    type="number"
-                    className="form-input"
-                    value={formData.luggageCapacity}
-                    onChange={handleChange}
-                    required
+                <label className="form-label">Pojemność bagażnika [l]</label>
+                <input className="form-input" type="number" 
+                {...register("luggageCapacity", {
+                    valueAsNumber: true,
+                    required: "Podaj pojemność bagażnika",
+                    min: { value: 0, message: "Wartość nie może być ujemna"}
+                })}
                 />
             </div>
+
+            {/* Pojemność silnika */}
             <div className="form-group">
-                <label className="form-label">Pojemność silnika</label>
-                <input
-                    name="engineCapacity"
-                    type="number"
-                    className="form-input"
-                    value={formData.engineCapacity}
-                    onChange={handleChange}
-                    required
+                <label className="form-label">Pojemność silnika [cm]</label>
+                <input className="form-input" type="number" 
+                {...register("engineCapacity", {
+                    valueAsNumber: true,
+                    required: "Podaj pojemność silnika",
+                    min: { value: 1, message: "Wartość musi być dodatnia"}
+                })}
                 />
             </div>
+
+            {/* Paliwo */}
             <div className="form-group">
-                <label className="form-label">Typ paliwa</label>
-                <select name="fuelType" value={formData.fuelType} 
-                    onChange={handleChange} className="form-select" required>
+                <label className="form-label">Rodzaj paliwa</label>
+                <select className="form-select" 
+                {...register("fuelType", { valueAsNumber: true})}>
                     <option value="0">Petrol</option>
                     <option value="1">Diesel</option>
                     <option value="2">Hybrid</option>
-                    <option value="3">Elektyczny</option>
+                    <option value="3">Electric</option>
                     <option value="4">LPG</option>
                 </select>
             </div>
+
+            {/* Data produkcji */}
             <div className="form-group">
-                <label className="form-label">Średnie spalanie</label>
-                <input
-                    name="averageFuelConsumption"
-                    type="number"
-                    className="form-input"
-                    value={formData.averageFuelConsumption}
-                    onChange={handleChange}
-                    required
-                />
+                <label className="form-label">Data produkcji</label>
+                <input className="form-input" type="date" 
+                {...register("productionDate", {
+                    required: "Podaj datę produkcji"
+                })}/>
             </div>
+
+            {/* Spalanie */}
             <div className="form-group">
-                <label className="form-label">Typ podwozia</label>
-                <select name="bodyType" value={formData.bodyType} 
-                    onChange={handleChange} className="form-select" required>
+                <label className="form-label">Średnie spalanie [l/100 km]</label>
+                <input className="form-input" type="number" step="0.1"
+                {...register("averageFuelConsumption", {
+                    valueAsNumber: true,
+                    required: "Podaj średnie spalanie",
+                    min: { value: 0.1, message: "Wartość musi być dodatnia"}
+                })}/>
+            </div>
+
+            {/* Nadwozie */}
+            <div className="form-group">
+                <label className="form-label">Typ nadwozia</label>
+                <select className="form-select" {...register("bodyType", { valueAsNumber: true})}>
                     <option value="0">Hatchback</option>
                     <option value="1">Sedan</option>
                     <option value="2">Kombi</option>
                     <option value="3">SUV</option>
                     <option value="4">Roadster</option>
-                </select>  
-            </div> 
-            <button type="submit" className="form-submit-btn">Dodaj samochód</button>
+                </select>
+            </div>
+
+            {/* Wyposażenie */}
+            <div className="form-group">
+                <label className="form-label">Wyposażenie</label>
+                {featuresPending ? (
+                    <p>Ładowanie wyposażenia...</p>
+                ) : (
+                    <div className="row">
+                        {features.map((feature) => (
+                            <div className="col-md-6" key={feature.id}>
+                                <label className="form-check">
+                                <input className="form-check-input" type="checkbox" value={feature.id}
+                                {...register("featureIds")}/>
+                                <span className="form-check-label">{feature.name}</span>
+                                </label>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {/* Submit */}
+            <button className="form-submit-btn" type="submit" disabled={createMutation.isPending}>
+                {createMutation.isPending ? "Zapisywanie..." : "Dodaj samochód"}
+            </button>
         </form>
-        {/* type="submit" informuje przeglądarkę, że przycisk służy do zatwierdzania 
-        formularza. */}
         <br/>
         <Link className="form-back-btn" to={`/cars`}>Powrót do listy</Link>
     </section>

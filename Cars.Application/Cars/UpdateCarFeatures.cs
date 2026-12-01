@@ -22,6 +22,7 @@ public class UpdateCarFeatures
         public async Task<bool> Handle(Command request, CancellationToken cancellationToken)
         {
             var car = await _context.Cars
+                .Include(c => c.Features)
                 .FirstOrDefaultAsync(c => c.Id == request.CarId, cancellationToken);
             if (car is null)
             {
@@ -33,7 +34,7 @@ public class UpdateCarFeatures
             {
                 car.Features.Add(feature);
             }
-            await _context.SaveChangesAsync(cancellationToken);
+            await _context.SaveChangesAsync();
             return true;
         }
     }

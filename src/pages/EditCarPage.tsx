@@ -71,7 +71,7 @@ export default function EditCarPage() {
 
         onSuccess: () => {
             queryClient.invalidateQueries({
-                queryKey: queryKeys.cars,
+                queryKey: ["cars"]
             });
             queryClient.invalidateQueries({
                 queryKey: queryKeys.car(carId),

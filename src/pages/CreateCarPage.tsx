@@ -39,7 +39,7 @@ export default function CreateCarPage() {
 
         onSuccess: (createdCar) => {
             queryClient.invalidateQueries({
-                queryKey: queryKeys.cars,
+                queryKey: ["cars"]
             });
             navigate(`/cars/${createdCar.id}`);
         }

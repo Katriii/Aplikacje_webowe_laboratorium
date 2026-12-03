@@ -1,9 +1,11 @@
 import axios from "axios";
 import { apiClient } from "../api/apiClient";
-import type { Car, NewCar } from '../models/Car';
+import type { Car } from '../models/Car';
 import type { Feature } from "../models/Feature";
 import type { CarPhoto } from "../models/CarPhoto";
 import type { CarFormValues } from "../models/CarFormValues";
+import type { CarQuery } from "../models/CarQuery";
+import type { PagedResult } from "../models/PagedResult";
 
 function createServiceError(error: unknown, message: string) : Error {
     if(axios.isAxiosError(error)) {
@@ -31,9 +33,31 @@ function createServiceError(error: unknown, message: string) : Error {
 }
 
 // GET /api/cars
-export async function getCars(signal?: AbortSignal): Promise<Car[]> {
+export async function getCars(query: CarQuery, signal?: AbortSignal): Promise<PagedResult<Car>> {
     try {
-        const response = await apiClient.get<Car[]>(`/cars`, { signal });
+        const params = new URLSearchParams();
+        params.set("pageNumber", String(query.pageNumber));
+        params.set("pageSize", String(query.pageSize));
+        if (query.search.trim()) {
+            params.set("search", query.search.trim());
+        }
+        if (query.fuelType) {
+            params.set("fuelType", query.fuelType);
+        }
+        if (query.bodyType) {
+            params.set("bodyType", query.bodyType);
+        }
+        if (query.sortBy) {
+            params.set("sortBy", query.sortBy);
+        }
+        if (query.sortDirection) {
+            params.set("sortDirection", query.sortDirection);
+        }
+        for (const featureId of query.featureIds) {
+            params.append("featureIds", featureId);
+        }
+
+        const response = await apiClient.get<PagedResult<Car>>(`/cars?${params.toString()}`, { signal });
         return response.data;
     }
     catch(error) {

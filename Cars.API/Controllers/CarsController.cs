@@ -1,9 +1,10 @@
-﻿using Cars.Domain;
-using Cars.Application.Cars;
+﻿using Cars.Application.Cars;
 using Cars.Application.Cars.DTOs;
+using Cars.Application.Common;
+using Cars.Domain;
 using MediatR;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.ComponentModel.DataAnnotations;
 
@@ -19,12 +20,15 @@ public class CarsController : BaseApiController
         _sender = sender;
         _environment = environment;
     }
-    
+
     // GET - api/cars
     [HttpGet]
-    public async Task<ActionResult<List<CarDto>>> GetCars()
+    public async Task<ActionResult<PagedResult<CarDto>>> GetCars([FromQuery] CarQueryParams parameters)
     {
-        return await _sender.Send(new GetList.Query());
+        return await _sender.Send(new GetList.Query 
+            {
+                Params = parameters 
+            });
     }
 
     // GET - api/cars/{id}
